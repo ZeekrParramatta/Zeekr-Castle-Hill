@@ -1,0 +1,324 @@
+<!--
+Lead Capture Landing Page
+Author: ChatGPT (for SCL Automotive / Zeekr Parramatta style use)
+
+HOW TO USE (quick):
+1) Deploy this single HTML file to any static host (Netlify, Cloudflare Pages, GitHub Pages, or your own server).
+2) Create a Google Sheet endpoint via Apps Script to receive submissions (copy the SCRIPT at the bottom of this file). 
+   - Replace ENDPOINT_URL below with your deployed Web App URL from Apps Script.
+3) Generate a QR code that points to the public URL where you host this page (e.g. https://your-domain.com/lead).
+   - You can use any QR generator, or ask me to generate a print-ready QR for you once you have the URL.
+
+NOTES:
+- Mobile-first, works great when opened from a QR scan.
+- Includes client-side validation for AU mobile and email, plus consent checkboxes.
+- Submits via fetch() as JSON to your Apps Script endpoint; shows a friendly success screen.
+- Add your brand colours, logos, and analytics where marked.
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zeekr Castle Hill — Register Your Interest</title>
+  <meta name="description" content="Register your interest for test drives, offers and launch events." />
+  <style>
+    :root{ 
+      --bg:#0b0c10;         /* dark background */
+      --card:#111318;       /* card surface */
+      --ink:#e8ecf1;        /* primary text */
+      --muted:#a8b0bb;      /* secondary text */
+      --brand:#00E5FF;      /* Zeekr accent */      /* accent (energy orange-ish) */
+      --ok:#22c55e;         /* success */
+      --err:#ef4444;        /* error */
+      --focus: 0 0 0 3px rgba(255,122,0,.35);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(1200px 900px at 10% -10%, #1a1f28 0%, var(--bg) 40%), #000; color:var(--ink);
+      display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .wrap{width:100%; max-width:720px}
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 18%), var(--card);
+      border:1px solid rgba(255,255,255,.08); border-radius:20px; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+      overflow:hidden;
+    }
+    header{
+      padding:28px 28px 0 28px;
+      display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap;
+    }
+    .brand{
+      display:flex; align-items:center; gap:14px;
+    }
+    .logo{ width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #2c3038, #1c1f26); border:1px solid rgba(255,255,255,.15); }
+    .title{ font-weight:700; letter-spacing:.3px; }
+    .subtitle{ color:var(--muted); font-size:.95rem }
+    .hero{
+      padding:6px 28px 0 28px;
+    }
+    .hero .banner{
+      width:100%; height:140px; border-radius:16px; background:
+        radial-gradient(600px 240px at 80% -30%, rgba(255,122,0,.25), transparent 70%),
+        linear-gradient(180deg, #171a20, #0f1218);
+      border:1px solid rgba(255,255,255,.08);
+      display:flex; align-items:center; justify-content:center; text-align:center; padding:16px;
+    }
+    .hero h1{ margin:0; font-size:1.5rem; }
+    .content{ padding:24px 28px 32px 28px; display:grid; gap:18px; }
+
+    form{ display:grid; gap:14px; }
+    .row{ display:grid; gap:14px; }
+    @media (min-width:680px){ .row.two{ grid-template-columns: 1fr 1fr; gap:14px; } }
+
+    label{ display:block; font-weight:600; font-size:.96rem; margin-bottom:6px; }
+    input, select, button, textarea{
+      width:100%; padding:14px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.12);
+      background:#0f1218; color:var(--ink); outline:none; font-size:1rem;
+    }
+    input::placeholder, textarea::placeholder{ color:#6b7280 }
+    input:focus, select:focus, textarea:focus{ box-shadow: var(--focus); border-color: rgba(255,122,0,.55) }
+
+    .hint{ color:var(--muted); font-size:.9rem }
+    .checks{ display:grid; gap:10px; margin-top:6px }
+    .check{ display:flex; align-items:flex-start; gap:10px }
+    .check input[type="checkbox"]{ width:20px; height:20px; margin-top:2px }
+
+    .btn{ cursor:pointer; font-weight:700; letter-spacing:.3px; background:linear-gradient(180deg, #33F3FF, #00E5FF);
+      border:none; color:black; transition: transform .05s ease-in-out; 
+      border:none; color:black; transition: transform .05s ease-in-out; }
+    .btn:hover{ transform: translateY(-1px) }
+    .btn:disabled{ opacity:.6; cursor:wait }
+
+    .notice{ font-size:.95rem }
+    .notice.ok{ color:var(--ok) }
+    .notice.err{ color:var(--err) }
+
+    footer{ padding:0 28px 24px 28px; color:var(--muted); font-size:.85rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px }
+    a{ color:#9ecbff; text-decoration:none }
+    a:hover{ text-decoration:underline }
+
+    .success{
+      display:none; text-align:center; padding:28px; border:1px solid rgba(34,197,94,.25);
+      background: linear-gradient(180deg, rgba(34,197,94,.10), transparent 35%);
+      border-radius:16px; color:var(--ok)
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <div class="brand">
+          <div class="logo" aria-hidden="true"></div>
+          <div>
+            <div class="title">Zeekr Castle Hill</div>
+            <div class="subtitle">Register your interest for test drives, offers & events at Castle Towers</div>
+          </div>
+        </div>
+        <div class="subtitle">Castle Hill • Sydney</div>
+      </header>
+
+      <div class="hero">
+        <div class="banner">
+          <h1>Castle Towers Grand Opening — be first in line</h1>
+        </div>
+      </div>
+
+      <div class="content">
+        <form id="leadForm" novalidate>
+          <div class="row two">
+            <div>
+              <label for="firstName">First name</label>
+              <input id="firstName" name="firstName" autocomplete="given-name" placeholder="Jane" required />
+            </div>
+            <div>
+              <label for="lastName">Last name</label>
+              <input id="lastName" name="lastName" autocomplete="family-name" placeholder="Doe" required />
+            </div>
+          </div>
+
+          <div class="row two">
+            <div>
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="jane@example.com" required />
+              <div class="hint">We'll never share your email.</div>
+            </div>
+            <div>
+              <label for="mobile">Mobile</label>
+              <input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="04xx xxx xxx" required />
+              <div class="hint">Australian mobile numbers only.</div>
+            </div>
+          </div>
+
+          <div class="row two">
+            <div>
+              <label for="model">Preferred model</label>
+              <select id="model" name="model" required>
+                <option value="" disabled selected>Select one</option>
+                <option>Zeekr X</option>
+                <option>Zeekr 7X</option>
+                <option>Zeekr 009</option>
+                <option>Not sure yet</option>
+              </select>
+            </div>
+            <div>
+              <label for="interest">I'm most interested in</label>
+              <select id="interest" name="interest" required>
+                <option value="" disabled selected>Select one</option>
+                <option>Test drive</option>
+                <option>Pricing & offers</option>
+                <option>Launch events</option>
+                <option>Fleet / business</option>
+                <option>Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="checks">
+            <label class="check">
+              <input type="checkbox" id="consent" required />
+              <span>I agree to be contacted about my enquiry and understand my data will be handled in accordance with the <a href="#" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="marketing" />
+              <span>I'd like to receive marketing communications (you can opt out any time).</span>
+            </label>
+          </div>
+
+          <button class="btn" id="submitBtn" type="submit">Submit</button>
+          <div class="notice err" id="errMsg" role="alert" style="display:none"></div>
+          <div class="success" id="okMsg" role="status">Thanks! Your details have been received. We'll be in touch shortly.</div>
+        </form>
+      </div>
+
+      <footer>
+        <div>© <span id="year"></span> Zeekr Castle Hill • SCL Automotive</div>
+        <div><a href="#" target="_blank" rel="noopener">Privacy</a> • <a href="#" target="_blank" rel="noopener">Terms</a></div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    // ======= SETTINGS =======
+    // 1) Replace with your deployed Apps Script web app URL (see script at bottom)
+    const ENDPOINT_URL = "https://script.google.com/macros/s/PASTE-YOUR-WEB-APP-URL/exec";
+    const DEALERSHIP = "Zeekr Castle Hill";
+
+    // 2) Optional: basic brand tweak
+    document.querySelector('.logo').style.background = 'linear-gradient(135deg, #1b1f26, #0d1218), radial-gradient(120px 60px at 60% 20%, rgba(0,229,255,.35), transparent 60%)';
+
+    // ======= HELPERS =======
+    const $ = (sel) => document.querySelector(sel);
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+    // AU mobile: accepts formats like 04xx xxx xxx or +61 4xx xxx xxx
+    const auMobileRe = /^(?:\+?61\s?4\d{2}\s?\d{3}\s?\d{3}|0?4\d{2}\s?\d{3}\s?\d{3})$/;
+
+    function setBusy(b){ $('#submitBtn').disabled = b; }
+    function showErr(msg){ const e=$('#errMsg'); e.textContent=msg; e.style.display='block'; $('#okMsg').style.display='none'; }
+    function showOk(){ $('#errMsg').style.display='none'; $('#okMsg').style.display='block'; }
+
+    function validate(){
+      const firstName = $('#firstName').value.trim();
+      const lastName  = $('#lastName').value.trim();
+      const email     = $('#email').value.trim();
+      const mobile    = $('#mobile').value.trim();
+      const interest  = $('#interest').value;
+      const consent   = $('#consent').checked;
+
+      if(!firstName || !lastName) return showErr('Please enter your first and last name.'), false;
+      if(!emailRe.test(email)) return showErr('Please enter a valid email.'), false;
+      if(!auMobileRe.test(mobile)) return showErr('Please enter a valid Australian mobile number.'), false;
+      if(!$('#model').value) return showErr('Please choose a preferred model.'), false;
+      if(!interest) return showErr('Please select what you are interested in.'), false;
+      if(!consent) return showErr('You must agree to be contacted to continue.'), false;
+      return true;
+    }
+
+    $('#leadForm').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      if(!validate()) return;
+      setBusy(true);
+      try{
+        const payload = {
+          firstName: $('#firstName').value.trim(),
+          lastName:  $('#lastName').value.trim(),
+          email:     $('#email').value.trim(),
+          mobile:    $('#mobile').value.trim(),
+          model:     $('#model').value,
+          interest:  $('#interest').value,
+          marketing: $('#marketing').checked,
+          dealership: DEALERSHIP,
+          location: 'Castle Hill, NSW',
+          // Basic metadata — adjust as needed
+          source: new URLSearchParams(location.search).get('src') || 'qr',
+          ts: new Date().toISOString(),
+          ua: navigator.userAgent
+        };
+
+        const res = await fetch(ENDPOINT_URL, {
+          method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(payload)
+        });
+
+        if(!res.ok) throw new Error('Network error.');
+        const data = await res.json().catch(()=>({ok:true}));
+        if(data.ok !== false){
+          showOk();
+          ev.target.reset();
+        } else {
+          showErr(data.message || 'There was a problem submitting your details.');
+        }
+      } catch(err){
+        console.error(err);
+        showErr('Could not submit right now. Please try again in a moment.');
+      } finally { setBusy(false); }
+    });
+
+    // footer year
+    $('#year').textContent = new Date().getFullYear();
+  </script>
+
+  <!--
+  ====================== GOOGLE APPS SCRIPT (paste into apps.google.com/script) ======================
+  1) New project → copy this code → deploy as Web App (execute as Me; who has access: Anyone with link) → copy the URL back to ENDPOINT_URL above.
+  2) OPTIONAL: Add the spreadsheet by ID to log submissions.
+
+  function doPost(e){
+    try{
+      var data = JSON.parse(e.postData.contents);
+      // Basic validation
+      if(!data.email || !data.mobile){
+        return ContentService.createTextOutput(JSON.stringify({ ok:false, message:'Missing fields' }))
+               .setMimeType(ContentService.MimeType.JSON);
+      }
+
+      // OPTIONAL: log to Google Sheet
+      var SHEET_ID = 'PASTE-SHEET-ID-OPTIONALLY';
+      if(SHEET_ID){
+        var ss = SpreadsheetApp.openById(SHEET_ID);
+        var sh = ss.getSheetByName('Leads') || ss.insertSheet('Leads');
+        if(sh.getLastRow() === 0){
+          sh.appendRow(['Timestamp','First Name','Last Name','Email','Mobile','Model','Interest','Marketing Opt-in','Dealership','Location','Source','User Agent']);
+        }
+        sh.appendRow([
+          new Date(), data.firstName||'', data.lastName||'', data.email||'', data.mobile||'', data.model||'', data.interest||'', data.marketing?'Yes':'No', data.dealership||'', data.location||'', data.source||'', data.ua||''
+        ]);
+      }
+
+      // OPTIONAL: send you an email notification
+      // MailApp.sendEmail({ to:'you@your-domain.com', subject:'New Lead', htmlBody: JSON.stringify(data) });
+
+      return ContentService.createTextOutput(JSON.stringify({ ok:true }))
+             .setMimeType(ContentService.MimeType.JSON);
+    }catch(err){
+      return ContentService.createTextOutput(JSON.stringify({ ok:false, message: err && err.message }))
+             .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+  ================================================================================================
+  -->
+</body>
+</html>
